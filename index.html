@@ -1231,4 +1231,84 @@ if(hero){
   }
 })();
 </script>
+<script id="dcw-collection-routing">
+/* DCW: direct, shareable collection links. Existing collection handlers remain
+   responsible for rendering content, focus, tabs and media. */
+(() => {
+  'use strict';
+  const definitions = [
+    ['#hospitality', 'Hospitality', 'hospitalityCollection', 'hospitalityBack'],
+    ['#brands', 'Brands', 'brandCollection', 'brandBack'],
+    ['#experiences', 'Travel & Experiences', 'travelCollection', 'dcwTravelBack'],
+    ['#food-dining', 'Food & Dining', 'foodDiningCollection', 'dcwFoodBack'],
+  ];
+  const cards = [...document.querySelectorAll('#work .cat')];
+  const routes = definitions.map(([hash, title, panelId, backId]) => ({
+    hash, card: cards.find(card => card.dataset.title === title),
+    panel: document.getElementById(panelId), back: document.getElementById(backId),
+  }));
+  if (routes.some(r => !r.card || !r.panel || !r.back)) return;
+  const byHash = hash => routes.find(r => r.hash === hash);
+  const active = () => routes.find(r => r.panel.classList.contains('open'));
+  let routing = false;
+  const setHash = hash => {
+    if (location.hash !== hash) history.pushState(null, '', hash);
+  };
+  const closeViewer = (id, selector) => {
+    const viewer = document.getElementById(id);
+    if (viewer && !viewer.hidden) viewer.querySelector(selector)?.click();
+  };
+  const closeCollection = route => {
+    // Close media using the original controls before invoking the original Back handler.
+    if (route.hash === '#hospitality') closeViewer('dcwPhotoViewer', '.dcw-photo-viewer-close');
+    if (route.hash === '#experiences') {
+      closeViewer('dcwTravelViewer', '.dcw-travel-viewer-close');
+      closeViewer('dcwTravelFilmViewer', '.dcw-travel-film-viewer-close');
+    }
+    route.back.click();
+    for (const video of route.panel.querySelectorAll('video')) video.pause();
+  };
+  // Original card handlers execute in capture and stop propagation. Observe
+  // their actual result, rather than adding a listener that they would suppress.
+  const syncFromCollection = () => {
+    if (routing) return;
+    const current = active();
+    if (current) setHash(current.hash);
+    else if (byHash(location.hash)) setHash('#work');
+  };
+  function applyLocation() {
+    if (routing) return;
+    const wanted = byHash(location.hash);
+    const current = active();
+    if (current === wanted) return;
+    routing = true;
+    try {
+      if (current) closeCollection(current);
+      if (wanted) wanted.card.click();
+      else {
+        const section = document.getElementById(location.hash.slice(1) || 'home');
+        section?.scrollIntoView({behavior:'instant'});
+      }
+    } finally { routing = false; }
+  }
+  routes.forEach(route => {
+    // Preserve share/copy link, keyboard activation, new tabs and regular click.
+    route.card.setAttribute('href', route.hash);
+    new MutationObserver(syncFromCollection).observe(route.panel, {
+      attributes: true, attributeFilter: ['class'],
+    });
+  });
+  // Existing capture handlers prevent the default action even on modified clicks.
+  // Let the browser perform its native open-in-new-tab/window action in that case.
+  document.addEventListener('click', e => {
+    const target = e.target.closest?.('#work .cat');
+    if (routes.some(route => route.card === target) &&
+        (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey)) e.stopPropagation();
+  }, true);
+  window.addEventListener('hashchange', applyLocation);
+  window.addEventListener('popstate', applyLocation);
+  applyLocation();
+})();
+
+</script>
 </body></html>
